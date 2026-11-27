@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Kestrel Over Cinder Reef — 3 Rings, 1 Storm, 40% Fuel</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1a2233;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #f2e6c8; }
+  #scene { position: fixed; inset: 0; }
+  #scene canvas { display: block; }
+  .panel { position: absolute; background: rgba(16, 14, 10, 0.78); border: 1px solid rgba(232, 194, 90, 0.55);
+    border-radius: 10px; padding: 10px 14px; backdrop-filter: blur(2px); }
+  #mission-panel { top: 14px; left: 14px; min-width: 300px; }
+  #mission-title { font-size: 19px; font-weight: 800; letter-spacing: 0.5px; color: #ffe14d; }
+  #mission-goal { font-size: 13px; color: #f2e6c8; margin-top: 2px; }
+  #mission-timer { font-size: 26px; font-weight: 800; color: #ffd27a; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  #status-panel { top: 14px; right: 14px; width: 230px; }
+  .bar-label { font-size: 13px; font-weight: 700; display: flex; justify-content: space-between; }
+  .bar { height: 12px; background: #241d16; border: 1px solid #6a5a3a; border-radius: 6px; margin: 3px 0 8px; overflow: hidden; }
+  .bar > div { height: 100%; transition: width 0.2s; }
+  #fuel-fill { background: #7ddc5a; width: 100%; }
+  #dmg-fill { background: #ff5a3c; width: 0%; }
+  #instruments { bottom: 14px; right: 14px; display: flex; gap: 18px; align-items: flex-end; padding: 12px 16px; }
+  .inst { text-align: center; }
+  .inst .big { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; color: #ffffff; line-height: 1; }
+  .inst .lbl { font-size: 11px; letter-spacing: 2px; color: #e8c25a; margin-top: 3px; }
+  #thr-wrap { width: 120px; }
+  #thr-bar { height: 10px; background: #241d16; border: 1px solid #6a5a3a; border-radius: 5px; overflow: hidden; }
+  #thr-fill { height: 100%; background: #7ddc5a; width: 55%; }
+  #vs-value { font-size: 12px; color: #9fb8d8; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  #map-wrap { bottom: 14px; left: 14px; padding: 8px; }
+  #minimap { display: block; width: 220px; height: 220px; }
+  #banner { top: 14px; left: 50%; transform: translateX(-50%); font-size: 17px; font-weight: 700;
+    color: #ffe14d; padding: 8px 18px; opacity: 0; transition: opacity 0.3s; white-space: nowrap; }
+  #dialog { bottom: 250px; left: 14px; display: flex; gap: 12px; align-items: center; max-width: 520px;
+    padding: 10px 14px; opacity: 0; transition: opacity 0.4s; }
+  #mara-portrait { width: 72px; height: 72px; border-radius: 8px; border: 2px solid #e8c25a; flex: none; }
+  #dialog-name { font-size: 12px; letter-spacing: 2px; color: #e8c25a; font-weight: 800; }
+  #dialog-text { font-size: 15px; color: #ffffff; margin-top: 2px; }
+  #cockpit { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%);
+    display: none; gap: 14px; align-items: flex-end; }
+  #cockpit canvas { background: rgba(16, 14, 10, 0.82); border: 2px solid #e8c25a; border-radius: 50%; }
+  #compass { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); font-size: 18px;
+    font-weight: 800; color: #ffe14d; background: rgba(16,14,10,0.78); border: 1px solid rgba(232,194,90,0.55);
+    border-radius: 8px; padding: 4px 14px; }
+  #hint { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); font-size: 12px;
+    color: rgba(242, 230, 200, 0.75); text-shadow: 0 1px 3px #000; white-space: nowrap; }
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(180deg, rgba(20, 28, 52, 0.88), rgba(60, 30, 16, 0.88)); z-index: 10; }
+  .overlay .card { max-width: 620px; padding: 34px 40px; background: rgba(16, 14, 10, 0.9);
+    border: 1px solid #e8c25a; border-radius: 14px; text-align: center; }
+  .overlay h1 { margin: 0; font-size: 34px; color: #ffe14d; letter-spacing: 0.5px; }
+  .overlay h2 { margin: 6px 0 0; font-size: 15px; font-weight: 600; color: #f2a65a; }
+  .overlay p { font-size: 14px; line-height: 1.55; color: #f2e6c8; }
+  .overlay .controls { font-size: 13px; color: #cbb98a; text-align: left; display: inline-block; margin: 8px 0 16px; }
+  .overlay button { font-size: 17px; font-weight: 800; color: #1a1208; background: #ffe14d;
+    border: none; border-radius: 9px; padding: 12px 26px; cursor: pointer; margin: 4px; }
+  .overlay button.alt { background: #2e4a7a; color: #f2e6c8; }
+  #gameover-screen { display: none; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+</head>
+<body>
+<div id="scene"></div>
+
+<div id="mission-panel" class="panel">
+  <div id="mission-title">RING RUN — RING 0/6</div>
+  <div id="mission-goal">Fly all 6 rings down the river valley</div>
+  <div id="mission-timer">05:00</div>
+</div>
+
+<div id="status-panel" class="panel">
+  <div class="bar-label"><span id="fuel-text">FUEL 100%</span></div>
+  <div class="bar"><div id="fuel-fill"></div></div>
+  <div class="bar-label"><span id="dmg-text">DAMAGE 0%</span></div>
+  <div class="bar"><div id="dmg-fill"></div></div>
+</div>
+
+<div id="banner" class="panel"></div>
+<div id="compass" style="display:none">082° E</div>
+
+<div id="dialog" class="panel">
+  <canvas id="mara-portrait" width="144" height="144"></canvas>
+  <div>
+    <div id="dialog-name">MARA — CLINIC DISPATCH</div>
+    <div id="dialog-text">Kestrel, storm closes in 4 minutes — the clinic needs that medicine.</div>
+  </div>
+</div>
+
+<div id="map-wrap" class="panel"><canvas id="minimap" width="220" height="220"></canvas></div>
+
+<div id="instruments" class="panel">
+  <div class="inst"><div class="big" id="alt-value">0 FT</div><div class="lbl">ALTITUDE</div></div>
+  <div class="inst"><div class="big" id="spd-value">0 KTS</div><div class="lbl">AIRSPEED</div></div>
+  <div class="inst"><div class="big" id="hdg-value">090° E</div><div class="lbl">HEADING</div></div>
+  <div id="thr-wrap">
+    <div class="lbl" style="font-size:11px;letter-spacing:2px;color:#e8c25a">THROTTLE</div>
+    <div id="thr-bar"><div id="thr-fill"></div></div>
+    <div id="vs-value">V/S +0 FPM</div>
+  </div>
+</div>
+
+<div id="cockpit">
+  <canvas id="gauge-spd" width="150" height="150"></canvas>
+  <canvas id="gauge-hor" width="170" height="170"></canvas>
+  <canvas id="gauge-alt" width="150" height="150"></canvas>
+</div>
+
+<div id="hint">Arrows/WASD fly · Shift throttle up · Q throttle down · Space drop crate · C cockpit view · 1/2/3 missions · R respawn · M mute</div>
+
+<div id="title-screen" class="overlay">
+  <div class="card">
+    <h1>KESTREL OVER CINDER REEF</h1>
+    <h2>3 Rings · 1 Storm · 40% Fuel</h2>
+    <p>You are the rescue pilot of the twin-prop <b>Kestrel</b>. Fly the river valley rings,
+    drop medicine to the villages, and beat the storm front home to the clinic strip —
+    on a tank that is never quite enough. Throttle discipline and clean turns are what
+    keep you in the air.</p>
+    <div class="controls">
+      <b>Fly:</b> Arrow keys or WASD &nbsp;·&nbsp; <b>Throttle:</b> Shift up / Q down<br>
+      <b>Missions:</b> 1 Ring Run · 2 Supply Drop · 3 Storm Chase &nbsp;·&nbsp; <b>Space:</b> drop crate<br>
+      <b>C:</b> cockpit view &nbsp;·&nbsp; <b>R:</b> respawn &nbsp;·&nbsp; <b>M:</b> mute
+    </div><br>
+    <button id="start-button">TAKE OFF</button>
+    <button class="alt" data-mission="1">SUPPLY DROP</button>
+    <button class="alt" data-mission="2">STORM CHASE</button>
+  </div>
+</div>
+
+<div id="gameover-screen" class="overlay">
+  <div class="card">
+    <h1>KESTREL IS DOWN</h1>
+    <p id="gameover-text">Kestrel is down.</p>
+    <button id="restart-button">FLY AGAIN</button>
+  </div>
+</div>
+
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
